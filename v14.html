@@ -16,6 +16,23 @@
 <meta property="og:image:alt" content="תן לעצמך שנה — ישיבת יראנו ניסים" />
 <meta property="og:locale" content="he_IL" />
 <meta name="twitter:card" content="summary_large_image" />
+<!-- Meta Pixel Code -->
+<script>
+!function(f,b,e,v,n,t,s)
+{if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+n.queue=[];t=b.createElement(e);t.async=!0;
+t.src=v;s=b.getElementsByTagName(e)[0];
+s.parentNode.insertBefore(t,s)}(window, document,'script',
+'https://connect.facebook.net/en_US/fbevents.js');
+fbq('init', '1703516551442904');
+fbq('track', 'PageView');
+</script>
+<noscript><img height="1" width="1" style="display:none"
+src="https://www.facebook.com/tr?id=1703516551442904&ev=PageView&noscript=1"
+/></noscript>
+<!-- End Meta Pixel Code -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="image" href="img/opt/yeshiva-building.jpg" fetchpriority="high">
@@ -710,6 +727,43 @@ nav.scrolled{background:rgba(25,13,19,.92)}
      No mailto, ever: the candidate never opens an email client.            */
   var SUBMIT_ENDPOINT = "https://script.google.com/macros/s/AKfycbzwRM_6pZXruptYmf14HdLBuoFsbShVSxHj6Chje4VXwRIamh5kyaTJ9LHt3PfL_tzl/exec";
 
+  /* ---- marketing attribution -------------------------------------------------
+     Capture where each visitor arrived from (fbclid = a click on a Meta ad,
+     utm_* = campaign tagging, referrer = the previous site) and keep the
+     FIRST-touch for the session, so every lead records its true source even if
+     the visitor moves around the page before submitting.                      */
+  function deriveSource(a){
+    var s=(a.utm_source||'').toLowerCase(), m=(a.utm_medium||'').toLowerCase(),
+        ref=(a.referrer||'').toLowerCase();
+    var isMeta=/facebook|instagram|^fb$|^ig$|meta/.test(s)||/facebook\.com|instagram\.com|fb\.com|l\.facebook|lm\.facebook/.test(ref);
+    var paid=/cpc|ppc|paid|ads?|paid_social|display/.test(m);
+    if(a.fbclid||(isMeta&&paid)) return 'פייסבוק/אינסטגרם (ממומן)';
+    if(isMeta) return 'פייסבוק/אינסטגרם (אורגני)';
+    if(a.gclid||(/google/.test(s)&&paid)) return 'Google (ממומן)';
+    if(s) return a.utm_source+(m?(' / '+m):'');
+    if(/google\./.test(ref)) return 'Google (אורגני)';
+    if(/whatsapp|wa\.me/.test(ref)) return 'וואטסאפ';
+    if(!a.referrer) return 'ישיר / לא ידוע';
+    try{return 'הפניה: '+new URL(a.referrer).hostname}catch(e){return 'הפניה'}
+  }
+  function captureAttribution(){
+    try{
+      var KEY='yn_attr', saved=sessionStorage.getItem(KEY);
+      if(saved) return JSON.parse(saved);
+      var q=new URLSearchParams(location.search);
+      var a={
+        fbclid:q.get('fbclid')||'', gclid:q.get('gclid')||'',
+        utm_source:q.get('utm_source')||'', utm_medium:q.get('utm_medium')||'',
+        utm_campaign:q.get('utm_campaign')||'', utm_content:q.get('utm_content')||'',
+        utm_term:q.get('utm_term')||'', referrer:document.referrer||'', landing:location.href
+      };
+      a.source=deriveSource(a);
+      try{sessionStorage.setItem(KEY,JSON.stringify(a));}catch(e){}
+      return a;
+    }catch(e){return {source:'',referrer:'',landing:(location&&location.href)||''};}
+  }
+  var ATTR=captureAttribution();
+
   var form=document.getElementById('applyForm'),
       msg=document.getElementById('formMsg'),
       btn=document.getElementById('submitBtn'),
@@ -785,6 +839,9 @@ nav.scrolled{background:rgba(25,13,19,.92)}
     /* the script turns these keys into Hebrew labels in the e-mail it sends */
     d.page=location.pathname.replace(/^.*\//,'');
     d.sentAt=new Date().toISOString();
+    /* attach where this lead came from, so the sheet records its source */
+    ['source','referrer','landing','fbclid','gclid','utm_source','utm_medium','utm_campaign','utm_content','utm_term']
+      .forEach(function(k){d[k]=ATTR[k]||'';});
 
     fetch(SUBMIT_ENDPOINT,{
       method:'POST',
@@ -799,6 +856,9 @@ nav.scrolled{background:rgba(25,13,19,.92)}
       if(!ok)throw new Error('rejected');
     })})
     .then(function(){
+      /* conversion — fires ONLY on a confirmed successful submission, so Meta
+         counts a real lead (and attributes it to the ad that drove the click) */
+      if(window.fbq)fbq('track','Lead');
       form.style.display='none';
       doneBox.classList.add('on');
       doneBox.scrollIntoView({block:'center',behavior:reduce?'auto':'smooth'});
